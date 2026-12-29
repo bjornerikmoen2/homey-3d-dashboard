@@ -1,0 +1,64 @@
+# House dashboard: the 3D house with the real devices of the Homey. Home network only: http://<server>:8092, and https through a reverse proxy.
+# .env beside this file says who may open it: ALLOW=192.0.2.0/24 (your home network) and HOSTS=house.example.com (the name the page is opened by through the proxy).
+# It is on the "proxy" network so that the proxy can reach it, here Nginx Proxy Manager. Only its word is taken for who is asking (PROXY); everybody else on that network gets 403.
+# key/ holds the key to the Homey (belongs to user 1654, as in the container, and nobody else may read it). Put it there with: bash add-homey.sh
+# config/house.glb is the house, and config/layout.json says which room each device is in. After a change: docker compose restart house-dashboard
+services:
+  house-dashboard:
+    build: ./server
+    image: house-dashboard:local
+    container_name: house-dashboard
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:8092:8080"   # IPv4 only, so that a public IPv6 address of the server doesn't open it to the internet
+    environment: &where
+      ALLOW: ${ALLOW:?the home network goes in .env}
+      PROXY: nginx-proxy-manager
+      HOSTS: ${HOSTS:?the name the page is opened by goes in .env}
+      HOMEYS: /key/homeys.json
+      HOUSE: /config/house.glb
+      LAYOUT: /config/layout.json
+      Logging__LogLevel__Default: Information          # says when a light is switched
+      Logging__LogLevel__Microsoft: Warning
+    networks: [default, proxy]
+    volumes:
+      - ./key:/key:ro
+      - ./config:/config:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 1
+    pids_limit: 100
+    logging: &small
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # Saves the key, and then it is gone again. Never started by "up": only add-homey.sh uses it. The only one that may write in key/.
+  add:
+    image: house-dashboard:local
+    profiles: [setup]
+    command: [add]
+    environment: *where
+    volumes:
+      - ./key:/key
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 100
+    logging: {driver: none}
+
+networks:
+  proxy:
+    external: true

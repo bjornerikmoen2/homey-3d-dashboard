@@ -1,0 +1,86 @@
+{
+  // A made-up home for trying the dashboard. None of these devices exist. "watts" is what a lamp uses at full light.
+  "zones": [
+    {"id":"home","name":"Home"},
+    {"id":"z-ground","name":"Ground floor","parent":"home"},{"id":"z-up","name":"Upstairs","parent":"home"},{"id":"z-base","name":"Basement","parent":"home"},{"id":"z-out","name":"Outside","parent":"home"},
+    {"id":"z-hall","name":"Hall","parent":"z-ground"},{"id":"z-bath","name":"Bathroom","parent":"z-ground"},{"id":"z-office","name":"Office","parent":"z-ground"},{"id":"z-living","name":"Living room","parent":"z-ground"},{"id":"z-kitchen","name":"Kitchen","parent":"z-ground"},
+    {"id":"z-landing","name":"Landing","parent":"z-up"},{"id":"z-kids","name":"Kids' room","parent":"z-up"},{"id":"z-bedroom","name":"Bedroom","parent":"z-up"},{"id":"z-shower","name":"Shower room","parent":"z-up"},{"id":"z-guest","name":"Guest room","parent":"z-up"},
+    {"id":"z-utility","name":"Utility room","parent":"z-base"},{"id":"z-cellar","name":"Cellar","parent":"z-base"},{"id":"z-storage","name":"Storage","parent":"z-base"},
+    {"id":"z-garage","name":"Garage","parent":"home"},{"id":"z-workshop","name":"Workshop","parent":"z-garage"},
+    {"id":"z-porch","name":"Porch","parent":"z-out"},{"id":"z-terrace","name":"Terrace","parent":"z-out"},{"id":"z-drive","name":"Driveway","parent":"z-out"}
+  ],
+  "devices": [
+    {"id":"kitchen-ceiling","name":"Ceiling","zone":"z-kitchen","class":"light","watts":42,"values":{"onoff":true,"dim":0.8}},
+    {"id":"kitchen-table","name":"Table lamp","zone":"z-kitchen","class":"light","watts":18,"values":{"onoff":true,"dim":0.55}},
+    {"id":"kitchen-worktop","name":"Worktop lights","zone":"z-kitchen","class":"light","watts":14,"values":{"onoff":false}},
+    {"id":"kitchen-climate","name":"Climate sensor","zone":"z-kitchen","class":"sensor","values":{"measure_temperature":21.6,"measure_humidity":38,"measure_battery":86}},
+    {"id":"kitchen-fridge","name":"Fridge","zone":"z-kitchen","class":"fridge","values":{"measure_power":78}},
+    {"id":"kitchen-oven","name":"Oven","zone":"z-kitchen","class":"oven","values":{"onoff":false,"measure_power":0}},
+    {"id":"kitchen-door","name":"Terrace door","zone":"z-kitchen","class":"sensor","values":{"alarm_contact":false,"measure_battery":71}},
+
+    {"id":"living-ceiling","name":"Ceiling","zone":"z-living","class":"light","watts":36,"values":{"onoff":false,"dim":0.7}},
+    {"id":"living-floor","name":"Floor lamp","zone":"z-living","class":"light","watts":12,"values":{"onoff":true,"dim":0.4}},
+    {"id":"living-dining","name":"Dining lamp","zone":"z-living","class":"light","watts":15,"values":{"onoff":true,"dim":0.6}},
+    {"id":"living-tree","name":"Christmas tree","zone":"z-living","class":"socket","watts":22,"values":{"onoff":true}},
+    {"id":"living-tv","name":"TV","zone":"z-living","class":"tv","watts":95,"values":{"onoff":true}},
+    {"id":"living-heatpump","name":"Heat pump","zone":"z-living","class":"heatpump","values":{"onoff":true,"target_temperature":21.5,"measure_temperature":21.9,"measure_power":870}},
+
+    {"id":"hall-ceiling","name":"Ceiling","zone":"z-hall","class":"light","watts":15,"values":{"onoff":true,"dim":0.6}},
+    {"id":"hall-stairs","name":"Stair lights","zone":"z-hall","class":"light","watts":6,"values":{"onoff":true}},
+    {"id":"hall-motion","name":"Motion sensor","zone":"z-hall","class":"sensor","values":{"alarm_motion":false,"measure_temperature":18.2,"measure_battery":64}},
+    {"id":"hall-door","name":"Front door","zone":"z-hall","class":"sensor","values":{"alarm_contact":false,"measure_battery":58}},
+    {"id":"hall-lock","name":"Front door lock","zone":"z-hall","class":"lock","values":{"locked":true,"measure_battery":77}},
+
+    {"id":"bath-ceiling","name":"Ceiling","zone":"z-bath","class":"light","watts":20,"values":{"onoff":false,"dim":1}},
+    {"id":"bath-mirror","name":"Mirror light","zone":"z-bath","class":"light","watts":9,"values":{"onoff":true}},
+    {"id":"bath-floor","name":"Floor heating","zone":"z-bath","class":"thermostat","values":{"target_temperature":24,"measure_temperature":23.7,"measure_power":310}},
+    {"id":"office-ceiling","name":"Ceiling","zone":"z-office","class":"light","watts":24,"values":{"onoff":true,"dim":0.75}},
+    {"id":"office-desk","name":"Desk lamp","zone":"z-office","class":"light","watts":8,"values":{"onoff":true}},
+    {"id":"office-heater","name":"Panel heater","zone":"z-office","class":"heater","values":{"onoff":true,"target_temperature":20,"measure_temperature":19.5,"measure_power":640}},
+
+    {"id":"landing-ceiling","name":"Ceiling","zone":"z-landing","class":"light","watts":12,"values":{"onoff":true,"dim":0.35}},
+    {"id":"landing-smoke","name":"Smoke alarm","zone":"z-landing","class":"smokealarm","values":{"alarm_smoke":false,"measure_battery":95}},
+    {"id":"kids-ceiling","name":"Ceiling","zone":"z-kids","class":"light","watts":24,"values":{"onoff":true,"dim":0.9}},
+    {"id":"kids-strip","name":"Light strip","zone":"z-kids","class":"light","watts":11,"values":{"onoff":false,"dim":0.6}},
+    {"id":"kids-night","name":"Night light","zone":"z-kids","class":"light","watts":3,"values":{"onoff":true,"dim":0.3}},
+    {"id":"kids-climate","name":"Climate sensor","zone":"z-kids","class":"sensor","values":{"measure_temperature":20.9,"measure_humidity":36,"measure_battery":47}},
+    {"id":"bedroom-ceiling","name":"Ceiling","zone":"z-bedroom","class":"light","watts":18,"values":{"onoff":false,"dim":0.5}},
+    {"id":"bedroom-bedside","name":"Bedside lamp","zone":"z-bedroom","class":"light","watts":6,"values":{"onoff":true,"dim":0.25}},
+    {"id":"bedroom-climate","name":"Climate sensor","zone":"z-bedroom","class":"sensor","values":{"measure_temperature":17.3,"measure_humidity":41,"measure_battery":90}},
+    {"id":"bedroom-window","name":"Window","zone":"z-bedroom","class":"sensor","values":{"alarm_contact":true,"measure_battery":82}},
+    {"id":"shower-ceiling","name":"Ceiling","zone":"z-shower","class":"light","watts":14,"values":{"onoff":false}},
+    {"id":"guest-ceiling","name":"Ceiling","zone":"z-guest","class":"light","watts":18,"values":{"onoff":true,"dim":0.6}},
+    {"id":"guest-desk","name":"Desk lamp","zone":"z-guest","class":"light","watts":7,"available":false,"values":{"onoff":false}},
+    {"id":"guest-climate","name":"Climate sensor","zone":"z-guest","class":"sensor","values":{"measure_temperature":19.1,"measure_humidity":39,"measure_battery":12}},
+
+    {"id":"utility-ceiling","name":"Ceiling","zone":"z-utility","class":"light","watts":22,"values":{"onoff":true}},
+    {"id":"utility-washer","name":"Washing machine","zone":"z-utility","class":"washer","values":{"measure_power":420}},
+    {"id":"utility-leak","name":"Leak sensor","zone":"z-utility","class":"sensor","values":{"alarm_water":false,"measure_temperature":12.8,"measure_battery":79}},
+    {"id":"utility-heater","name":"Water heater","zone":"z-utility","class":"boiler","values":{"onoff":true,"measure_power":1950}},
+    {"id":"cellar-ceiling","name":"Ceiling","zone":"z-cellar","class":"light","watts":10,"values":{"onoff":true}},
+    {"id":"storage-ceiling","name":"Ceiling","zone":"z-storage","class":"light","watts":10,"values":{"onoff":false}},
+    {"id":"storage-freezer","name":"Freezer","zone":"z-storage","class":"freezer","values":{"measure_temperature":-18.4,"measure_power":64}},
+
+    {"id":"garage-ceiling","name":"Ceiling","zone":"z-garage","class":"light","watts":44,"values":{"onoff":false}},
+    {"id":"garage-door","name":"Garage door","zone":"z-garage","class":"garagedoor","values":{"alarm_contact":false}},
+    {"id":"workshop-lamp","name":"Bench light","zone":"z-workshop","class":"light","watts":20,"values":{"onoff":true}},
+    {"id":"workshop-climate","name":"Climate sensor","zone":"z-workshop","class":"sensor","values":{"measure_temperature":6.1,"measure_humidity":72,"measure_battery":66}},
+
+    {"id":"porch-lamp","name":"Porch light","zone":"z-porch","class":"light","watts":9,"values":{"onoff":true}},
+    {"id":"terrace-wall","name":"Wall lamp","zone":"z-terrace","class":"light","watts":12,"values":{"onoff":false}},
+    {"id":"drive-lamp","name":"Garage lamp","zone":"z-drive","class":"light","watts":16,"values":{"onoff":true}},
+    {"id":"outdoor-climate","name":"Outdoor thermometer","zone":"z-out","class":"sensor","values":{"measure_temperature":-4.2,"measure_humidity":84,"measure_battery":74}}
+  ],
+  // "lightsOff": every lamp goes off. "dim": these lamps, to this much.
+  "flows": [
+    {"id":"flow-night","name":"Good night","lightsOff":true},
+    {"id":"flow-film","name":"Film evening","dim":{"living-ceiling":0.15}},
+    {"id":"flow-morning","name":"Morning in the kitchen","dim":{"kitchen-ceiling":0.8}}
+  ],
+  "people": [{"id":"p1","name":"Kari","home":true},{"id":"p2","name":"Ola","home":false},{"id":"p3","name":"Nora","home":true,"asleep":true}],
+  "messages": [
+    {"id":"m1","text":"Ola left home","minutes":42},
+    {"id":"m2","text":"The battery of Smoke alarm is getting low","minutes":190},
+    {"id":"m3","text":"Washing machine is done","minutes":1560}
+  ]
+}

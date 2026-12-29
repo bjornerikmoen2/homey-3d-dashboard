@@ -1,0 +1,14 @@
+bin/
+obj/
+.vs/
+*.user
+__pycache__/
+
+# what belongs to one home and never to the project
+.env
+deploy.env
+known_hosts
+homeys.json
+*.glb
+!server/pretend/house.glb
+pictures/

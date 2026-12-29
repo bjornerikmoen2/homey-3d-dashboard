@@ -1,0 +1,12 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Our house</title><meta name="theme-color" content="#14242c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3 30 15h-4v14H6V15H2z' fill='%23274552'/%3E%3Cpath d='M12 18h8v7h-8z' fill='%23ffc861'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css"></head><body>
+<canvas id="view" aria-label="The house in 3D. Every room and lamp is also in the list."></canvas>
+<div id="marks"></div>
+<header><div id="when"><time id="clock"></time><span id="date"></span></div><p id="pretend" hidden>Pretend devices</p><dl id="now"><div><dt>Outside</dt><dd id="out"></dd></div><div><dt>Power</dt><dd id="power"></dd></div></dl><button id="sky" type="button"></button></header>
+<p id="lost" role="status" hidden>No connection to the house. Trying again…</p>
+<main id="panel" aria-live="off"></main>
+<nav id="views" aria-label="Parts of the house"></nav>
+<p id="note" role="alert" hidden></p>
+<noscript>This page needs JavaScript.</noscript>
+<script type="module" src="app.js"></script></body></html>

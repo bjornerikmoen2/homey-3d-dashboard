@@ -1,0 +1,6 @@
+# LF everywhere: the server's files end up in a Linux container
+* text=auto eol=lf
+
+# Binary files
+*.png binary
+*.glb binary
