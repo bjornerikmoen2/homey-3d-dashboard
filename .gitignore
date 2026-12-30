@@ -11,4 +11,8 @@ known_hosts
 homeys.json
 *.glb
 !server/pretend/house.glb
+layout.json
+!server/pretend/layout.json
+home.json
+!server/pretend/home.json
 pictures/

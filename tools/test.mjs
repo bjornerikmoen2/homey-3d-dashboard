@@ -6,6 +6,25 @@ const clean=dir=>fs.promises.rm(dir,{recursive:true,force:true});     // not rmS
 const visit=u=>new Promise((r,no)=>http.get(u,{agent:false},x=>{x.resume();x.on('end',()=>r(x.statusCode))}).on('error',no));
 const free=()=>new Promise(r=>{const s=net.createServer().listen(0,'127.0.0.1',()=>{const{port}=s.address();s.close(()=>r(port))})}),running=[];
 async function start(port,env={},hear){port??=await free();const p=spawn('dotnet',[path.join(server,'bin/Release/net10.0/HouseDashboard.dll'),'--urls','http://127.0.0.1:'+port,'--contentRoot',server],{env:{...process.env,PRETEND:'1',STILL:'1',Logging__LogLevel__Default:'Warning',...env},stdio:['ignore',hear?'pipe':'inherit',hear?'pipe':'inherit']});if(hear)for(const s of[p.stdout,p.stderr])s.on('data',d=>hear(d.toString()));running.push(p);const url='http://127.0.0.1:'+port;for(let i=0;i<100;i++)try{if((await fetch(url+'/healthz')).ok)break}catch{await wait(100)}return{url,port,stop:()=>new Promise(r=>{p.on('exit',r);p.kill()})}}
+// a reverse proxy between the page and the server, that can also say 502, or say nothing at all for a while
+async function front(to){
+  const p={mode:'ok',held:[],open:new Set()};
+  const srv=http.createServer((q,r)=>{
+    p.open.add(r);r.on('close',()=>p.open.delete(r));
+    if(p.mode==='502'){r.writeHead(502);return r.end('Bad Gateway')}
+    const on=http.request({host:'127.0.0.1',port:to,path:q.url,method:q.method,headers:q.headers,agent:false},x=>{
+      r.writeHead(x.statusCode,x.headers);r.flushHeaders();
+      x.on('data',d=>p.mode==='silent'?p.held.push([r,d]):r.write(d));x.on('end',()=>r.end());
+    });
+    on.on('error',()=>r.destroy());r.on('close',()=>on.destroy());q.pipe(on);
+  });
+  await new Promise(r=>srv.listen(0,'127.0.0.1',r));
+  return Object.assign(p,{
+    url:'http://127.0.0.1:'+srv.address().port,
+    fail(){p.mode='502';for(const r of p.open)r.destroy()},
+    back(){p.mode='ok';for(const[r,d]of p.held)if(!r.destroyed)r.write(d);p.held=[]},
+    stop(){for(const r of p.open)r.destroy();srv.close()}});
+}
 const browsers=[],open=async n=>{const b=await browser(path.join(out,'browser-'+n));b.folder=out;browsers.push(b);return b},on=id=>`__dash.devices.get('${id}').values.onoff`,dim=id=>`__dash.devices.get('${id}').values.dim`;
 const wide=`document.documentElement.scrollWidth>innerWidth||document.querySelector('#panel').scrollWidth>document.querySelector('#panel').clientWidth`;
 // what is really on the screen for somebody's finger: the lamp's own button, not something on top of it
@@ -37,7 +56,49 @@ const parts={
   async doors(){const[calm,{url},B]=await Promise.all([start(),start(null,{STILL:'0'}),open('doors')]);let p=await B.page(calm.url,{w:1280,h:800});await p.js(`__dash.goTo('up')`);ok('the open bedroom window is shown',await p.until(`[...document.querySelectorAll('.thing.open')].some(e=>/Window/.test(e.textContent))`,3));     // in the home where nothing changes: in the other one it may have been closed already
     p=await B.page(url,{w:1280,h:800});const t=await p.js(`JSON.stringify([...__dash.devices.values()].map(d=>d.values))`);ok('things change by themselves',await p.until(`JSON.stringify([...__dash.devices.values()].map(d=>d.values))!==${JSON.stringify(t)}`,15));
     ok('a door that opens lets light through',await p.js(`(()=>{const s=__dash.scene,g=s.h.grid,L=s.light,room=s.h.rooms.find(r=>r.id==='hall'),at=()=>{const b=L.picture('ground',[{x:6.2,y:1.2,room,power:1}]);return b[Math.floor((-.8-g.y)/g.cell)*g.nx+Math.floor((6.2-g.x)/g.cell)]};s.setOpen('front-door',false);const shut=at();s.setOpen('front-door',true);const open=at();s.setOpen('front-door',false);return open>shut+40})()`));quiet(p,url,'doors')},
-  async lost(){const[a,B]=await Promise.all([start(),open('lost')]),p=await B.page(a.url,{w:390,h:844,phone:true});await a.stop();ok('says when the connection is gone',await p.until(`!document.querySelector('#lost').hidden`));await start(a.port);ok('and comes back by itself',await p.until(`document.querySelector('#lost').hidden&&!document.body.classList.contains('lost')`,20))},
+  async lost(){
+    const[a,b,B,B2]=await Promise.all([start(),start(),open('lost'),open('lost2')]),phone={w:390,h:844,phone:true};
+    const gone=`!document.querySelector('#lost').hidden`,back=`document.querySelector('#lost').hidden&&!document.body.classList.contains('lost')`;
+    const usable=lamp('Bathroom: ceiling')+`.disabled===false`;
+    const restart=async()=>{
+      const p=await B.page(a.url,phone);await a.stop();
+      ok('says when the connection is gone',await p.until(gone));
+      await start(a.port);ok('and comes back by itself',await p.until(back,20));
+      await p.c('Page.close');
+    };
+    const proxy=async()=>{
+      const f=await front(b.port),p=await B2.page(f.url,phone);await p.js(`__dash.goTo('ground')`);
+      f.fail();ok('says so when the proxy answers 502',await p.until(gone));await wait(3000);
+      f.back();ok('and comes back after that too',await p.until(back+'&&'+usable,12));
+      // silence, with less patience than the page really has
+      await p.c('Page.addScriptToEvaluateOnNewDocument',{source:`{const real=setTimeout;window.setTimeout=(f,ms,...a)=>real(f,ms===45000?7000:ms,...a)}`});
+      await p.c('Page.navigate',{url:f.url});await p.until('window.__dash?.devices.size>0');await p.js(`__dash.goTo('ground')`);
+      const was=await p.js(on('bath-ceiling'));await wait(6000);ok('a quiet home is not a lost one',await p.js(back));
+      f.mode='silent';ok('a line that has gone silent is noticed',await p.until(gone,12));
+      await fetch(b.url+'/api/set',{method:'POST',headers:{'Content-Type':'application/json',Origin:b.url},body:JSON.stringify({id:'bath-ceiling',cap:'onoff',value:!was})});
+      f.back();ok('and it all works again afterwards',await p.until(`${back}&&${usable}&&${on('bath-ceiling')}===${!was}`,12));f.stop();
+    };
+    await Promise.all([restart(),proxy()])},
+  // a made-up home of one's own, with only what it needs in its files
+  async own(){
+    const dir=path.join(out,'own');await clean(dir);fs.mkdirSync(dir,{recursive:true});
+    const device=(id,name,zone,cls,values)=>({id,name,zone,class:cls,values}),write=(name,o)=>{fs.writeFileSync(path.join(dir,name),JSON.stringify(o));return path.join(dir,name)};
+    write('home.json',{zones:[{id:'z-living',name:'Living room'},{id:'z-roof',name:'Roof'}],devices:[
+      device('one','Lamp one','z-living','light',{onoff:true}),device('two','Lamp two','z-living','light',{onoff:true}),device('tv','TV','z-living','tv',{onoff:true}),
+      device('cabinet','Router cabinet','z-roof','sensor',{measure_temperature:41.5}),device('solar','Solar panels','z-roof','solarpanel',{measure_power:-3200})]});
+    write('layout.json',{zones:{'z-living':'living-room'},allow:['tv']});const env={PRETEND:dir,HOUSE:path.join(server,'pretend','house.glb')};
+    const[a,b,c,B]=await Promise.all([start(null,env),start(null,{...env,LAYOUT:write('named.json',{outside:'cabinet'})}),start(null,{...env,LAYOUT:write('empty.json',{})}),open('own')]);
+    let p=await B.page(a.url,{w:1280,h:800});
+    ok('a home without people, flows and messages, and a layout without devices',await p.js(`__dash.devices.size`)===5);
+    ok('a router cabinet is not outside',await p.js(`document.querySelector('#out').textContent`)==='\u2013');
+    await p.js(`__dash.goTo('out')`);ok('and is listed as not placed',await p.js(`[...document.querySelectorAll('.see')].some(e=>/Router cabinet/.test(e.textContent))`));
+    ok('solar panels deliver',await p.js(`[...document.querySelectorAll('.see')].some(e=>e.textContent==='Solar panelsDelivers 3.2 kW')`),await p.js(`[...document.querySelectorAll('.see')].map(e=>e.textContent)`));
+    await p.js(`__dash.goTo('ground')`);ok('a TV is not counted as a light',await p.js(`document.querySelector('.sum').textContent`)==='2 lights on');
+    await p.js(`__dash.pick('living-room')`);const button=`document.querySelector('.off')`;ok('nor in the button',await p.js(button+'.textContent')==='Turn off 2 lights');await p.shot('own-room');
+    await p.tap(button);ok('which turns the lamps off',await p.until(`!${on('one')}&&!${on('two')}`));await wait(300);ok('and leaves the TV on',await p.js(on('tv')));
+    const tv=`[...document.querySelectorAll('.plug .switch')].find(e=>/^TV/.test(e.textContent))`;await p.tap(tv);ok('the TV has a button of its own',await p.until(`!${on('tv')}`));quiet(p,a.url,'own');
+    p=await B.page(b.url,{w:1280,h:800});ok('the layout names the thermometer outside',await p.js(`document.querySelector('#out').textContent`)==='41.5\u00b0');
+    p=await B.page(c.url,{w:1280,h:800});ok('an empty layout: everything is there, without a place',await p.js(`[...__dash.devices.values()].filter(d=>!d.room).length`)===5)},
   // the reader of house files, tried on small houses made here: one the way Blender writes it, one with the least it can have, and files that are wrong
   async house(){const{read}=await import(pathToFileURL(path.join(server,'wwwroot','house.js'))),glb=(json,bin=Buffer.alloc(0))=>{let j=Buffer.from(JSON.stringify({asset:{version:'2.0'},...json}));j=Buffer.concat([j,Buffer.alloc(-j.length&3,32)]);const h=Buffer.alloc(20),b=Buffer.alloc(8);h.write('glTF');h.writeUInt32LE(2,4);h.writeUInt32LE(28+j.length+bin.length,8);h.writeUInt32LE(j.length,12);h.write('JSON',16);b.writeUInt32LE(bin.length);b.write('BIN\0',4);return new Uint8Array(Buffer.concat([h,j,b,bin])).buffer};
     // a flat square 1 × 1 and an upright one, as corners with a normal in between (Blender's order: position, normal), y up
@@ -47,10 +108,15 @@ const parts={
     const den=H.rooms[0],hatch=H.doors[0];ok('a room: outline, height and name',den.name==='The den'&&den.z===3&&den.P.length===4&&near([Math.min(...den.P.map(p=>p[0])),Math.max(...den.P.map(p=>p[0])),Math.min(...den.P.map(p=>p[1])),Math.max(...den.P.map(p=>p[1]))],[2,6,1,4])&&near(den.at,[4,2.5]),den);ok('a turned plank under a part',H.sets.roof[1].length===2&&near(H.sets.roof[1][0][1],[5,1,0])&&H.sets.roof[1][0][3].join()==='0,0,255',H.sets.roof);
     ok('a door: hinge, the way it points, width and glass',near(hatch.at,[2,1.5])&&near([hatch.a],[Math.PI/2])&&near([hatch.w,...hatch.z],[1,3,4])&&hatch.glass&&hatch.turn===-90&&!hatch.now,hatch);ok('views written as text',H.start==='attic'&&H.views.attic.title==='Attic'&&H.levels.attic===3,[H.start,H.views,H.levels]);
     H=read(glb({...parts_,nodes:[{name:'hut',mesh:0,scale:[3,1,3],extras:{room:'Hut',view:'hut'}},{name:'walls',mesh:1,extras:{part:'hut'}},{name:'edge',mesh:0,scale:[.2,1,3],extras:{solid:'hut'}}]},bin));ok('the least a house can have: a room and its walls',Object.keys(H.views).join()==='out,hut'&&H.start==='hut'&&H.views.out.parts[0][0]==='hut'&&H.grid.solid.hut.reduce((a,b)=>a+b)===60,[Object.keys(H.views),H.grid.solid.hut?.reduce((a,b)=>a+b)]);
+    const floor=more=>({name:'floor',mesh:0,extras:{part:'hut'},...more});
+    H=read(glb({...parts_,scenes:[{nodes:[0,1,2,3]}],nodes:[{name:'hut',mesh:0,extras:{room:'Hut',view:'hut'}},floor(),floor({scale:[-1,1,1]}),{name:'mirrored twice',scale:[-1,1,1],children:[4]},floor({scale:[1,1,-1]})]},bin));
+    const up=([a,b,c])=>Math.sign((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]));ok('a mirrored floor faces up like the others',H.sets.hut[0].length===6&&H.sets.hut[0].every(t=>up(t)===1),H.sets.hut[0].map(up));
     const says=(what,file,want)=>{let m='it was read';try{read(file)}catch(e){m=e.message}ok('a file that is wrong: '+what,want.test(m),m)};says('not a GLB',new TextEncoder().encode('{"asset":{"version":"2.0"},"scenes":[]}').buffer,/isn.t a GLB/);says('empty',new ArrayBuffer(0),/isn.t a GLB/);says('nothing in it',glb({}),/nothing in it/);says('compressed',glb({...parts_,nodes:[],extensionsRequired:['KHR_draco_mesh_compression']}),/without compression/);says('a room in no view',glb({...parts_,scenes:[{nodes:[0],extras:{views:[{id:'out',parts:[]}]}}],nodes:[{name:'den',mesh:0,extras:{room:'Den',view:'attic'}}]},bin),/"den" is in the view "attic"/);says('a room without a floor',glb({...parts_,nodes:[{name:'den',mesh:1,extras:{room:'Den',view:'out'}}]},bin),/"den" has no floor/);
     // the example, and the page with a file of one's own
     const E=read(new Uint8Array(fs.readFileSync(path.join(server,'pretend','house.glb'))).buffer),L=JSON.parse(fs.readFileSync(path.join(server,'pretend','layout.json'),'utf8').replace(/^\s*\/\/.*$/gm,'')),ids=new Set(E.rooms.map(r=>r.id)),leaves=new Set(E.doors.map(d=>d.id));ok('every made-up device has a room and a door that exist',Object.values(L.zones).every(r=>ids.has(r))&&Object.values(L.devices).every(d=>!d.opens||leaves.has(d.opens)),[Object.values(L.zones).filter(r=>!ids.has(r)),Object.values(L.devices).filter(d=>d.opens&&!leaves.has(d.opens))]);
     const dir=path.join(out,'house');fs.mkdirSync(dir,{recursive:true});const bad=path.join(dir,'bad.glb');fs.writeFileSync(bad,'no house');let said='';const[broken,gone,B]=await Promise.all([start(null,{HOUSE:bad}),start(null,{HOUSE:path.join(dir,'gone.glb')},t=>said+=t),open('house')]);let p=await B.page(gone.url,{w:390,h:844,phone:true});ok('a house file that is gone: the example, and a line in the log',await p.js(`__dash.scene.h.rooms.length`)===E.rooms.length&&/no house file at/.test(said),said);quiet(p,gone.url,'house');
+    const mine=path.join(dir,'mine.glb'),example=fs.readFileSync(path.join(server,'pretend','house.glb'));fs.writeFileSync(mine,example);const kept=await start(null,{HOUSE:mine});await clean(mine);
+    ok('what runs goes on when its house file is taken away',!fs.existsSync(mine)&&Buffer.from(await(await fetch(kept.url+'/house.glb')).arrayBuffer()).equals(example));
     p=await B.page(broken.url,{w:390,h:844,phone:true,early:true});ok('a house file that is broken: the page says so',await p.until(`/can.t be shown: it isn.t a GLB file/.test(document.querySelector('#panel').textContent)`,4),await p.js(`document.querySelector('#panel').textContent`));await p.shot('house-broken')},
   // a real Homey, played by tools/homey.mjs: adding its key, reading, live changes, never writing, and what happens when one of them is gone
   async homey(){const dir=path.join(out,'homey');await clean(dir);fs.mkdirSync(dir,{recursive:true});const file=path.join(dir,'homeys.json'),dll=path.join(server,'bin/Release/net10.0/HouseDashboard.dll');let said='';
@@ -61,14 +127,15 @@ const parts={
     const a=await run('add',`Office\n${at(office)}\n${KEY}\n`),b=await run('add',`House\n${at(old)}\n${KEY}\n`);ok('a good key is saved',a.code===0&&/Switch lights: no/.test(a.o)&&b.code===0&&JSON.parse(fs.readFileSync(file)).length===2,a.o+b.o);const l=await run('list');ok('the list shows zones and devices',/Office \/ Kontor/.test(l.o)&&/Taklampe {2}\(light\)/.test(l.o),l.o);
     fs.writeFileSync(path.join(dir,'layout.json'),JSON.stringify({zones:{'office-room':'office','house-room':'kitchen'},devices:{},allow:['office-plug']}));
     const[srv,B]=await Promise.all([start(null,{PRETEND:'',STILL:'',HOMEYS:file,Logging__LogLevel__Default:'Information'},t=>said+=t),open('homey')]),p=await B.page(srv.url,{w:390,h:844,phone:true}),dev=(id,x)=>`__dash.devices.get('${id}')?.${x}`;
-    ok('devices of both Homeys are there',await p.until(`__dash.devices.size===10`,8));ok('in their rooms',await p.js(`${dev('office-lamp','room')}==='office'&&${dev('house-lamp','room')}==='kitchen'`));ok('empty readings are left out',await p.js(`!('measure_humidity' in ${dev('office-climate','values')})`));ok('no "pretend" sign',await p.js(`document.querySelector('#pretend').hidden`));ok('power is shown',await p.until(`document.querySelector('#power').textContent==='1.2 kW'`));
+    ok('devices of both Homeys are there',await p.until(`__dash.devices.size===10`,8));ok('in their rooms',await p.js(`${dev('office-lamp','room')}==='office'&&${dev('house-lamp','room')}==='kitchen'`));ok('empty readings are left out',await p.js(`!('measure_humidity' in ${dev('office-climate','values')})`));ok('no "pretend" sign',await p.js(`document.querySelector('#pretend').hidden`));ok('power is shown, of both together',await p.until(`document.querySelector('#power').textContent==='2.5 kW'`));
     office.change('office-lamp','onoff',true);ok('a lamp that is switched on shows within a second',await p.until(dev('office-lamp','values.onoff')+'===true',1));office.change('office-climate','measure_humidity',41);ok('a new reading',await p.until(dev('office-climate','values.measure_humidity')+'===41',2));office.available('office-lamp',false);ok('a device that is gone',await p.until(dev('office-lamp','ok')+'===false',2));office.available('office-lamp',true);ok('and back',await p.until(dev('office-lamp','ok')+'===true',2));
     old.change('house-lamp','onoff',true);     // this one gives no live messages, so it is asked now and then
     await p.js(`__dash.goTo('ground')`);await wait(200);await p.tap(lamp('Office: taklampe'));ok('a tap on a lamp says it can only be looked at',await p.until(`/only be looked at/.test(document.querySelector('#note').textContent)`,2));ok('no button to turn off',await p.js(`!document.querySelector('.off')`));await p.shot('homey-ground');
     for(const id of['office-lamp','office-plug','office-lock'])ok(id+' can\u2019t be switched',(await fetch(srv.url+'/api/set',{method:'POST',headers:{'Content-Type':'application/json',Origin:srv.url},body:JSON.stringify({id,cap:'onoff',value:true})})).status===403);
     await p.js(`__dash.goTo('out')`);await wait(200);ok('a device without a room is in both lists, with its text',await p.js(`(()=>{const s=[...document.querySelectorAll('.see')].filter(e=>e.textContent.includes('Gammel sensor'));return s.length===4&&s.every(e=>/answer/.test(e.textContent))})()`));await p.shot('homey-out');ok('without live messages it still follows',await p.until(dev('house-lamp','values.onoff')+'===true',14));ok('keeps the line open',office.pings>2,office.pings);
     const port=office.port;await office.stop();ok('says which Homey is gone',await p.until(`document.querySelector('#lost').textContent.includes('Office')&&!document.querySelector('#lost').hidden`,8));ok('the other one is still there',await p.js(dev('house-lamp','values.onoff')));
-    const again=standIn({name:'Office'});again.change('office-lamp','onoff',false);await again.listen(port);ok('finds it again, with what has changed',await p.until(`document.querySelector('#lost').hidden&&${dev('office-lamp','values.onoff')}===false`,15));
+    await p.js(`__dash.goTo('ground')`);ok('and only the lamps of the one that is gone are blocked',await p.until(`${lamp('Office: taklampe')}?.disabled===true&&${lamp('Kitchen: taklampe')}?.disabled===false&&!document.body.classList.contains('lost')`,3));ok('its power isn\u2019t counted',await p.until(`document.querySelector('#power').textContent==='1.2 kW'`,7));
+    const again=standIn({name:'Office'});again.change('office-lamp','onoff',false);await again.listen(port);ok('finds it again, with what has changed',await p.until(`document.querySelector('#lost').hidden&&${dev('office-lamp','values.onoff')}===false&&${lamp('Office: taklampe')}?.disabled===false`,15));
     ok('nothing was ever written to a Homey',!office.writes&&!old.writes&&!again.writes&&!strong.writes&&[office,old,again].every(h=>h.asked.every(q=>q.startsWith('GET '))));const page=await(await fetch(srv.url+'/api/live').then(r=>r.body.getReader().read())).value;ok('the key is never shown, logged or sent to the page',!said.includes(KEY)&&!Buffer.from(page).toString().includes(KEY));quiet(p,srv.url,'homey');await Promise.all([again.stop(),old.stop(),strong.stop()])},
   // behind a reverse proxy: this test plays the proxy, and says who is asking
   async proxy(){const NAME='dashboard.home.example',{port}=await start(null,{ALLOW:'192.0.2.0/24',HOSTS:NAME,PROXY:'127.0.0.1'}),ask=(who,{path='/',method='GET',body,head={}}={})=>new Promise((r,no)=>{const q=http.request({port,host:'127.0.0.1',path,method,agent:false,headers:{Host:NAME,...who!=null&&{'X-Real-IP':who},...head}},x=>{x.resume();r({code:x.statusCode,head:x.headers});if(path==='/api/live')q.destroy()});q.on('error',no);q.end(body)});
@@ -130,6 +197,10 @@ const parts={
     // the router gave it another address
     const all=[old];await old.stop();old=standIn({name:'House',older:true});all.push(old);await old.listen();homeys=[old];ok('found again at a new address',await p.until(on+`===false&&document.querySelector('#lost').hidden`,15));ok('with a new session',old.logins===1&&A.refreshed===1&&saved().at==='http://127.0.0.1:'+old.port,saved().at);
     old.expire();await p.until(`!document.querySelector('#lost').hidden`,5);ok('a session that has run out is renewed',await p.until(`document.querySelector('#lost').hidden`,12)&&old.logins===2,old.logins);old.change('house-lamp','onoff',true);ok('and it is live again',await p.until(on+'===true',2));ok('the new refresh token is saved',A.refresh.has(saved().refresh)&&A.refreshed===2);
+    // the file can't be written to, as when a container may only read it: the refresh token must not be used up for nothing
+    fs.chmodSync(file,0o444);old.expire();for(let i=0;i<160&&!/can't be written to/.test(said);i++)await wait(50);
+    ok('a sign-in that can\u2019t be saved isn\u2019t used up',/can't be written to/.test(said)&&A.refreshed===2&&A.refresh.has(saved().refresh),A.refreshed);
+    fs.chmodSync(file,0o666);ok('and works again when it can',await p.until(`document.querySelector('#lost').hidden&&__dash.devices.size===5`,20)&&A.refreshed===3,A.refreshed);
     await Promise.all([A.stop(),srv.stop()]);srv=await go();p=await B.page(srv.url,{w:390,h:844,phone:true});ok('starts without the internet',await p.until(`__dash.devices.size===5&&document.querySelector('#lost').hidden`));
     ok('nothing was written to the Homey',[...all,other,stuck].every(h=>!h.writes&&h.asked.every(q=>q.startsWith('GET ')||q==='POST users/login')));const page=Buffer.from((await fetch(srv.url+'/api/live').then(r=>r.body.getReader().read())).value).toString();ok('no secret is shown, logged or sent to the page',!/secret-|-secret/.test((said+page).replaceAll('Client secret','')),(said+page).match(/.{30}(secret-|-secret).{10}/)?.[0]);quiet(p,srv.url,'older');await Promise.all([old.stop(),other.stop(),stuck.stop()])}};
 process.on('uncaughtException',async e=>{console.log('NOT OK  the test itself broke: '+e.stack);for(const p of running)p.kill();await Promise.all(browsers.map(b=>b.close()));process.exit(1)});     // otherwise its servers would go on

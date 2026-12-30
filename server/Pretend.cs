@@ -22,8 +22,9 @@ public sealed class Pretend : IHome
     {
         this.still = still;
         var j = JsonNode.Parse(File.ReadAllText(file), null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })!;
-        foreach (var z in j["zones"]!.AsArray()) zones.Add(new((string)z!["id"]!, (string)z["name"]!, (string?)z["parent"]));
-        foreach (var d in j["devices"]!.AsArray())
+        JsonArray List(string name) => j[name] as JsonArray ?? [];     // a home of one's own may leave things out
+        foreach (var z in List("zones")) zones.Add(new((string)z!["id"]!, (string)z["name"]!, (string?)z["parent"]));
+        foreach (var d in List("devices"))
         {
             var id = (string)d!["id"]!;
             devices[id] = new(id, (string)d["name"]!, (string)d["zone"]!, (string)d["class"]!, (bool?)d["available"] ?? true, d["values"]!.AsObject().ToDictionary(v => v.Key, v => Plain(v.Value)));
@@ -31,9 +32,9 @@ public sealed class Pretend : IHome
             if (devices[id].Values.TryGetValue("measure_temperature", out var t) && t is double n) normal[id] = n;
             if (devices[id].Values.TryGetValue("measure_power", out var p) && p is double u) usual[id] = u;
         }
-        foreach (var f in j["flows"]!.AsArray()) flows.Add((new((string)f!["id"]!, (string)f["name"]!), f));
-        foreach (var p in j["people"]!.AsArray()) people.Add(new((string)p!["id"]!, (string)p["name"]!, (bool)p["home"]!, (bool?)p["asleep"] ?? false));
-        foreach (var m in j["messages"]!.AsArray()) messages.Add(new((string)m!["id"]!, (string)m["text"]!, DateTimeOffset.Now.AddMinutes(-(double)m["minutes"]!)));
+        foreach (var f in List("flows")) flows.Add((new((string)f!["id"]!, (string)f["name"]!), f));
+        foreach (var p in List("people")) people.Add(new((string)p!["id"]!, (string)p["name"]!, (bool)p["home"]!, (bool?)p["asleep"] ?? false));
+        foreach (var m in List("messages")) messages.Add(new((string)m!["id"]!, (string)m["text"]!, DateTimeOffset.Now.AddMinutes(-(double)m["minutes"]!)));
     }
     static object? Plain(JsonNode? v) => v?.GetValueKind() switch { JsonValueKind.True => true, JsonValueKind.False => false, JsonValueKind.Number => (double)v, JsonValueKind.String => (string)v!, _ => null };
 
@@ -97,7 +98,7 @@ public sealed class Pretend : IHome
 
     void Live()
     {
-        if (chance.Next(45) == 0) { var i = chance.Next(people.Count); var p = people[i] = people[i] with { Home = !people[i].Home, Asleep = false }; Say(p.Home ? $"{p.Name} came home" : $"{p.Name} left home"); }
+        if (people.Count > 0 && chance.Next(45) == 0) { var i = chance.Next(people.Count); var p = people[i] = people[i] with { Home = !people[i].Home, Asleep = false }; Say(p.Home ? $"{p.Name} came home" : $"{p.Name} left home"); }
         foreach (var d in devices.Values)
         {
             if (!d.Available) continue;

@@ -109,7 +109,13 @@ public sealed class House(IHome[] homes, Layout layout, ILogger log)
         if (!silent) Send("change", new { id = c.Device, cap = c.Capability, value = c.Value });
     }
 
-    Energy? Power() => states.Select(s => s.Energy).FirstOrDefault(e => e is not null);
+    /// <summary>All homes together, without those that are out of reach. The prices are the same for all of them.</summary>
+    Energy? Power()
+    {
+        var known = states.Where(s => s.Connected).Select(s => s.Energy).OfType<Energy>().ToArray();
+        static double? Sum(IEnumerable<double?> all) => all.OfType<double>().ToArray() is { Length: > 0 } some ? some.Sum() : null;
+        return known.Length == 0 ? null : new(Sum(known.Select(e => e.Now)), Sum(known.Select(e => e.Today)), known.Select(e => e.Prices).FirstOrDefault(p => p is not null));
+    }
     string[] Lost() => [.. states.Where(s => !s.Connected).Select(s => s.Home.Name)];
     string[] May(State s, Device d) => s.Home.CanSet ? layout.May(d) : [];
 
@@ -120,10 +126,11 @@ public sealed class House(IHome[] homes, Layout layout, ILogger log)
         lost = Lost(),
         energy = Power(),
         more = Rest(),
+        outside = layout.Outside,
         devices = states.SelectMany(s => s.Devices.Values.Select(d =>
         {
             var p = layout.Devices.GetValueOrDefault(d.Id);
-            return new { id = d.Id, name = d.Name, kind = d.Class, room = p?.Room ?? layout.Zones.GetValueOrDefault(d.Zone), zone = s.ZoneNames.GetValueOrDefault(d.Zone), at = p?.At, opens = p?.Opens, may = May(s, d), ok = d.Available, values = d.Values };
+            return new { id = d.Id, name = d.Name, kind = d.Class, room = p?.Room ?? layout.Zones.GetValueOrDefault(d.Zone), zone = s.ZoneNames.GetValueOrDefault(d.Zone), at = p?.At, opens = p?.Opens, lamp = layout.Lamp(d), may = May(s, d), ok = d.Available, of = Of(s), values = d.Values };
         }))
     };
 
@@ -142,7 +149,7 @@ public sealed class House(IHome[] homes, Layout layout, ILogger log)
         foreach (var p in pages.Keys) if (!p.Writer.TryWrite(text)) p.Writer.TryComplete();     // too slow: it is let go, connects again and gets everything
     }
 
-    /// <summary>One open page: everything first, then the changes as they come.</summary>
+    /// <summary>One open page: everything first, then the changes as they come, and a sign of life when there are none.</summary>
     public async Task Page(HttpResponse to, CancellationToken gone)
     {
         var mine = Channel.CreateBounded<string>(200);
@@ -153,7 +160,7 @@ public sealed class House(IHome[] homes, Layout layout, ILogger log)
             {
                 using var quiet = CancellationTokenSource.CreateLinkedTokenSource(gone); quiet.CancelAfter(TimeSpan.FromSeconds(20));
                 try { if (!await mine.Reader.WaitToReadAsync(quiet.Token)) return; }
-                catch (OperationCanceledException) when (!gone.IsCancellationRequested) { await to.WriteAsync(": still here\n\n", gone); }
+                catch (OperationCanceledException) when (!gone.IsCancellationRequested) { await to.WriteAsync("event: still\ndata: {}\n\n", gone); }
                 while (mine.Reader.TryRead(out var text)) await to.WriteAsync(text, gone);
                 await to.Body.FlushAsync(gone);
             }

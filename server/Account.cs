@@ -28,6 +28,7 @@ public sealed class AccountAccess(string name, ILogger? log = null) : Access
             askAthomAfter = DateTime.UtcNow.AddMinutes(10);
             try
             {
+                CanBeSaved();
                 a = await SignIn(a, null, x => Keys.Change(name, k => k with { Account = x }), stop);
                 log?.LogInformation("{Name}: signed in again", name);
                 unreachable = false;
@@ -36,6 +37,13 @@ public sealed class AccountAccess(string name, ILogger? log = null) : Access
             return (CheckAddress(a.At!), a.Session!);
         }
         finally { one.Release(); }
+    }
+
+    /// <summary>A refresh token works only once. So before it is used: can the next one be saved? Otherwise the sign-in would be lost for good.</summary>
+    void CanBeSaved()
+    {
+        try { Keys.Change(name, k => k); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new HomeyException($"The sign-in must be renewed, but {Keys.File} can't be written to. The sign-in itself is still good."); }
     }
 
     // ---------------------------------------------------------------- Athom's side

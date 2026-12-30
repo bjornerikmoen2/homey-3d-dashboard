@@ -7,6 +7,8 @@ export async function load(url){const r=await fetch(url);if(!r.ok)throw Error(`i
 const times=(a,b)=>{const m=[];for(let c=0;c<4;c++)for(let r=0;r<4;r++)m.push(a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3]);return m};
 function place(n){if(n.matrix)return n.matrix;const[x,y,z,w]=n.rotation??[0,0,0,1],[a,b,c]=n.scale??[1,1,1],[p,q,r]=n.translation??[0,0,0];
   return[(1-2*(y*y+z*z))*a,2*(x*y+z*w)*a,2*(x*z-y*w)*a,0,2*(x*y-z*w)*b,(1-2*(x*x+z*z))*b,2*(y*z+x*w)*b,0,2*(x*z+y*w)*c,2*(y*z-x*w)*c,(1-2*(x*x+y*y))*c,0,p,q,r,1]}
+// a mirrored object (a scale below zero): its triangles come out inside out, and must be turned back
+const mirrored=M=>M[0]*(M[5]*M[10]-M[6]*M[9])-M[4]*(M[1]*M[10]-M[2]*M[9])+M[8]*(M[1]*M[6]-M[2]*M[5])<0;
 const tenth=v=>Math.round(v*1e4)/1e4;     // to a tenth of a millimetre, or 0.99 would come back as 0.99000001
 const say=v=>typeof v==='string'&&/^\s*[[{]/.test(v)?JSON.parse(v):v;     // Blender's custom properties can't hold lists of lists: there they are written as text
 const tint=m=>{const c=m?.pbrMetallicRoughness?.baseColorFactor??[1,1,1,1];return{rgb:c.slice(0,3).map(v=>Math.round((v<=.0031308?v*12.92:1.055*v**(1/2.4)-.055)*255)),glass:c[3]<.99&&m?.alphaMode==='BLEND'}};
@@ -19,13 +21,13 @@ export function read(file){
   const numbers=(i,size)=>{const a=J.accessors[i],v=J.bufferViews[a.bufferView],[get,bytes]=TYPE[a.componentType],step=v.byteStride??size*bytes,from=bin+(v.byteOffset??0)+(a.byteOffset??0),out=[];for(let k=0;k<a.count;k++){const p=[];for(let c=0;c<size;c++)p.push(d[get](from+k*step+c*bytes,true));out.push(p)}return out};
   const sets={},rooms=[],doors=[],solid={},scene=J.scenes?.[J.scene??0]??{nodes:J.nodes.map((_,i)=>i)};
   // what a node says goes for everything under it, until another node says something else
-  const walk=(i,M,to)=>{const n=J.nodes[i],x=n.extras??{};M=times(M,place(n));
+  const walk=(i,M,to)=>{const n=J.nodes[i],x=n.extras??{};M=times(M,place(n));const[second,third]=mirrored(M)?[2,1]:[1,2];
     if(x.part!=null)to={part:sets[x.part]??=[[],[]],view:x.view??to.view};
     else if(x.room!=null)rooms.push(to={room:true,id:n.name,name:String(x.room),view:x.view??to.view,label:say(x.label),T:[]});
     else if(x.door!=null)doors.push(to={door:true,id:n.name,kind:x.door,view:x.view??to.view,turn:+(x.turn??90),now:!!x.open,at:[M[12],-M[14]],a:Math.atan2(-M[2],M[0]),T:[]});
     else if(x.solid!=null)to={solid:solid[x.solid]??=[],view:to.view};else if(x.view!=null)to={...to,view:x.view};
     if(n.mesh!=null)for(const p of J.meshes[n.mesh].primitives){if((p.mode??4)!==4)continue;const c=tint(J.materials?.[p.material]),P=numbers(p.attributes.POSITION,3).map(([a,b,c])=>[M[0]*a+M[4]*b+M[8]*c+M[12],-(M[2]*a+M[6]*b+M[10]*c+M[14]),M[1]*a+M[5]*b+M[9]*c+M[13]].map(tenth)),I=p.indices!=null?numbers(p.indices,1).flat():P.map((_,k)=>k);
-      for(let k=0;k+2<I.length;k+=3){const t=[P[I[k]],P[I[k+1]],P[I[k+2]]];if(to.part)to.part[+c.glass].push([...t,c.rgb]);else if(to.solid)to.solid.push(t);else to.T?.push([...t,c.rgb,c.glass])}}
+      for(let k=0;k+2<I.length;k+=3){const t=[P[I[k]],P[I[k+second]],P[I[k+third]]];if(to.part)to.part[+c.glass].push([...t,c.rgb]);else if(to.solid)to.solid.push(t);else to.T?.push([...t,c.rgb,c.glass])}}
     for(const k of n.children??[])walk(k,M,to)};
   for(const i of scene.nodes??[])walk(i,[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],{});
   for(const r of rooms){r.P=outline(r.T);if(r.P.length<3)throw Error(`the room "${r.id}" has no floor`);const xs=r.P.map(p=>p[0]),ys=r.P.map(p=>p[1]);r.z=r.T[0][0][2];r.at=r.label??[(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...ys)+Math.max(...ys))/2].map(tenth)}

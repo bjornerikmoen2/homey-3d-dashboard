@@ -45,6 +45,8 @@ var beside = keys.Length > 0 ? Path.GetDirectoryName(Path.GetFullPath(Keys.File)
 var places = Setting("LAYOUT") ?? Path.Combine(beside, "layout.json");
 var shape = Path.GetFullPath(Setting("HOUSE") ?? Path.Combine(beside, "house.glb"));
 if (!File.Exists(shape)) { app.Logger.LogWarning("There is no house file at {File}, so the page shows the example house. HOUSE.md says how to make one", shape); shape = Path.Combine(made, "house.glb"); }
+// read once: what runs goes on as it was when the file is replaced, and a new house is shown after the next start
+var glb = File.ReadAllBytes(shape); var glbFrom = File.GetLastWriteTimeUtc(shape);
 var house = new House(homes, File.Exists(places) ? Layout.Load(places) : new([], [], []), app.Logger);
 
 app.Use(async (ctx, next) =>
@@ -84,7 +86,7 @@ async Task<IResult> Do(HttpContext ctx, Func<Wish, Task<(int Code, string? Wrong
 }
 app.MapPost("/api/set", (Delegate)((HttpContext ctx) => Do(ctx, w => w.Cap is null ? null : house.Set(w.Id!, w.Cap, w.Value, ctx.RequestAborted))));
 app.MapPost("/api/start", (Delegate)((HttpContext ctx) => Do(ctx, w => house.Start(w.Id!, ctx.RequestAborted))));
-app.MapGet("/house.glb", () => Results.File(shape, "model/gltf-binary", lastModified: File.GetLastWriteTimeUtc(shape), entityTag: new($"\"{File.GetLastWriteTimeUtc(shape).Ticks:x}\"")));
+app.MapGet("/house.glb", () => Results.File(glb, "model/gltf-binary", lastModified: glbFrom, entityTag: new($"\"{glbFrom.Ticks:x}\"")));
 app.UseDefaultFiles();
 app.UseStaticFiles();
 _ = house.Run(app.Lifetime.ApplicationStopping);

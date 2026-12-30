@@ -6,10 +6,10 @@
     "z-utility":"utility-room","z-cellar":"cellar","z-storage":"storage",
     "z-garage":"garage","z-workshop":"workshop","z-porch":"porch","z-terrace":"terrace","z-drive":"driveway"
   },
-  // "at": x, y, z in metres in the house: east, north and up. Without it, a device is put somewhere in its room. "opens": the door or window it watches.
+  // "at": x, y, z in metres in the house: east, north and up. Without it, a device is put somewhere in its room. "opens": the door or window it watches. "lamp": there is a lamp on this socket, so it is counted as a light.
   "devices": {
     "kitchen-ceiling":{"at":[7.2,7.0,2.3]},"kitchen-table":{"at":[6.8,6.0,1.6]},"kitchen-worktop":{"at":[9.4,6.9,1.4]},"kitchen-fridge":{"at":[5.3,7.4,1.3]},"kitchen-oven":{"at":[8.4,4.8,1.0]},"kitchen-door":{"opens":"terrace-door"},
-    "living-ceiling":{"at":[2.6,3.6,2.3]},"living-floor":{"at":[0.7,0.8,1.5]},"living-dining":{"at":[2.4,6.2,1.6]},"living-tree":{"at":[0.6,7.4,1.2]},"living-tv":{"at":[4.6,3.1,1.0]},"living-heatpump":{"at":[4.6,7.4,2.0]},
+    "living-ceiling":{"at":[2.6,3.6,2.3]},"living-floor":{"at":[0.7,0.8,1.5]},"living-dining":{"at":[2.4,6.2,1.6]},"living-tree":{"at":[0.6,7.4,1.2],"lamp":true},"living-tv":{"at":[4.6,3.1,1.0]},"living-heatpump":{"at":[4.6,7.4,2.0]},
     "hall-ceiling":{"at":[6.6,2.6,2.3]},"hall-stairs":{"at":[5.4,3.2,1.4]},"hall-motion":{"at":[7.1,0.5,2.2]},"hall-door":{"opens":"front-door"},"hall-lock":{"at":[6.7,0.3,1.1]},
     "bath-ceiling":{"at":[8.6,1.4,2.3]},"bath-mirror":{"at":[7.8,0.4,1.7]},"bath-floor":{"at":[8.6,1.9,0.1]},"office-ceiling":{"at":[8.4,3.1,2.3]},"office-desk":{"at":[9.4,3.9,1.1]},"office-heater":{"at":[9.7,2.7,0.5]},
     "landing-ceiling":{"at":[6.4,2.4,4.7]},"landing-smoke":{"at":[6.4,3.8,4.8]},"kids-ceiling":{"at":[2.8,1.6,4.7]},"kids-strip":{"at":[4.5,2.2,4.2]},"kids-night":{"at":[0.6,2.5,3.3]},
@@ -19,5 +19,7 @@
     "porch-lamp":{"at":[6.9,-0.3,2.1]},"terrace-wall":{"at":[6.4,8.4,2.0]},"drive-lamp":{"at":[-8.0,0.4,1.9]}
   },
   // switched by the page although they aren't lights
-  "allow": ["living-tree"]
+  "allow": ["living-tree"],
+  // the temperature outside, for the top line. Without it: a device without a room that has "outside" or "outdoor" in its name or zone
+  "outside": "outdoor-climate"
 }

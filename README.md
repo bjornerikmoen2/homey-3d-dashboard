@@ -26,7 +26,7 @@ Open http://localhost:8092 on the same machine.
 dotnet run -c Release --no-launch-profile --project server -- add
 ```
 
-It tries the key first, says how many devices it found, and warns when the key may do more than the dashboard needs. Then it saves the key in `.house-dashboard/homeys.json` in your user folder, outside the project. Never copy that file into the project, a note or a chat. Add several Homeys by running it again with another name.
+It tries the key first, says how many devices it found, and warns when the key may do more than the dashboard needs. Then it saves the key in `.house-dashboard/homeys.json` in your user folder, outside the project. Never copy that file into the project, a note or a chat. Add several Homeys by running it again with another name. The page shows them as one home, with their power added together.
 
 **Homey Pro from 2016 to 2019:** it has no API keys, so you sign in with your Homey account instead. This has only been tried against the stand-in in the tests. First make an API client at https://tools.developer.homey.app/api/clients, with `http://localhost:8093/homey` as the callback (redirect) address and only reading of devices and zones. Then:
 
@@ -34,7 +34,7 @@ It tries the key first, says how many devices it found, and warns when the key m
 dotnet run -c Release --no-launch-profile --project server -- login
 ```
 
-It asks for a name, the client ID and the client secret, and opens Homey's own sign-in page in your browser. Choose the right Homey there. The program never sees your password. The sign-in is saved in the same file as the keys, and is renewed by itself. That needs the internet now and then; in between, and after a restart, the server talks to Homey at home only.
+It asks for a name, the client ID and the client secret, and opens Homey's own sign-in page in your browser. Choose the right Homey there. The program never sees your password. The sign-in is saved in the same file as the keys, and is renewed by itself. That needs the internet now and then; in between, and after a restart, the server talks to Homey at home only. The renewed sign-in must be saved each time, so an older Homey can't be used with the Docker set-up below, where the program may only read the key.
 
 To take a Homey away, delete its API key in Homey (or the API client), and its lines in `homeys.json`.
 
@@ -43,15 +43,15 @@ To take a Homey away, delete its API key in Homey (or the API client), and its l
 Two files in `.house-dashboard` in your user folder, beside the keys:
 
 - `house.glb`: the shapes, rooms and doors. [HOUSE.md](HOUSE.md) says how to make it, with a script or in a 3D program.
-- `layout.json`: which Homey zone is which room, where a device stands, and which door a sensor belongs to, in the same form as `server/pretend/layout.json`.
+- `layout.json`: which Homey zone is which room, where a device stands, which door a sensor belongs to, and which thermometer is outside, in the same form as `server/pretend/layout.json`. A part that isn't needed can be left out.
 
-Until `house.glb` is there, the example house is shown. This lists all zones and devices, to work out what belongs where:
+Both are read when the program starts. Until `house.glb` is there, the example house is shown. This lists all zones and devices, to work out what belongs where:
 
 ```powershell
 dotnet run -c Release --no-launch-profile --project server -- list
 ```
 
-They say how you live, so keep them out of a public project. `.gitignore` leaves such files out.
+They say how you live, so keep them out of a public project. `.gitignore` leaves files with these names out.
 
 ## On a home server
 
@@ -64,8 +64,8 @@ With Docker, home network only, and no PIN: everybody at home who opens the page
 | Command | What it does |
 |---|---|
 | `bash deploy/deploy.sh look` | Lists what would be sent. Doesn't touch the server |
-| `bash deploy/deploy.sh send` | Copies it and builds it there. What runs goes on as it was |
-| `bash deploy/deploy.sh start` | Starts it with the new version |
+| `bash deploy/deploy.sh send` | Copies it and builds it there. What runs goes on as it was. If it can't be built, nothing is changed |
+| `bash deploy/deploy.sh start` | Starts it with the new version, and says so if that didn't work |
 | `bash deploy/deploy.sh back` | Puts the version before the last `send` back |
 
 The key never travels with this. Its owner enters it on the server, once, with `add-homey.sh` there, which also starts the dashboard. A key that may do more than the dashboard needs is only saved when they answer yes. It is then in `key/`, readable for the container's user only.
@@ -79,7 +79,7 @@ On the page "Home". A flow gets a button when it lies in a folder called "Dashbo
 The same for the made-up home and a real Homey. A Homey key can't be limited to lights, so this program is what holds the rest back.
 
 - Lights: on, off and dim.
-- Sockets, fans, TVs, speakers and media players: only those named in `allow` in the layout file.
+- Sockets, fans, TVs, speakers and media players: only those named in `allow` in the layout file. They aren't counted as lights, and "Turn off 3 lights" leaves them alone. A lamp on a socket is a light when Homey says so, or when the layout file says `"lamp": true` about it.
 - Everything else, such as locks, alarms, garage doors, heating and ovens, can only be looked at. The server refuses, whatever the page asks for. Naming such a device in `allow` does not open it.
 
 ## Settings (environment variables)
@@ -124,10 +124,13 @@ dotnet build server -c Release
 node tools/test.mjs
 ```
 ```powershell
+bash deploy/test.sh
+```
+```powershell
 node tools/pictures.mjs pictures
 ```
 
-The test takes about 25 seconds: who may open the page and what may be switched (`rules`), the same behind a reverse proxy (`proxy`), house files, good and bad (`house`), flows, people and messages (`more`), a phone in use (`phone`), ten screen sizes (`sizes`), doors and windows (`doors`), a lost connection (`lost`), and the Homey connection against a stand-in, `tools/homey.mjs`, for a new Homey (`homey`), switching its lights (`lights`) and an older one (`older`). The tests never touch a real Homey. Only some of them: `node tools/test.mjs <folder for pictures> phone,rules`.
+The first takes about 30 seconds: who may open the page and what may be switched (`rules`), the same behind a reverse proxy (`proxy`), house files, good and bad (`house`), flows, people and messages (`more`), a phone in use (`phone`), ten screen sizes (`sizes`), doors and windows (`doors`), a lost connection (`lost`), a made-up home of one's own (`own`), and the Homey connection against a stand-in, `tools/homey.mjs`, for a new Homey (`homey`), switching its lights (`lights`) and an older one (`older`). The tests never touch a real Homey. Only some of them: `node tools/test.mjs <folder for pictures> phone,rules`. The second tries `deploy.sh` without a server, with stand-ins for `ssh` and `docker`, in Git Bash or on Linux.
 
 ## Not made yet
 
