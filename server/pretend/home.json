@@ -1,5 +1,5 @@
 {
-  // A made-up home for trying the dashboard. None of these devices exist. "watts" is what a lamp uses at full light.
+  // A made-up home for trying the dashboard. None of these devices exist. "watts" is what a lamp uses at full light. "buttons" can be pressed, and "does" is what comes of it. "words": what a state is called.
   "zones": [
     {"id":"home","name":"Home"},
     {"id":"z-ground","name":"Ground floor","parent":"home"},{"id":"z-up","name":"Upstairs","parent":"home"},{"id":"z-base","name":"Basement","parent":"home"},{"id":"z-out","name":"Outside","parent":"home"},
@@ -24,6 +24,9 @@
     {"id":"living-tree","name":"Christmas tree","zone":"z-living","class":"socket","watts":22,"values":{"onoff":true}},
     {"id":"living-tv","name":"TV","zone":"z-living","class":"tv","watts":95,"values":{"onoff":true}},
     {"id":"living-heatpump","name":"Heat pump","zone":"z-living","class":"heatpump","values":{"onoff":true,"target_temperature":21.5,"measure_temperature":21.9,"measure_power":870}},
+    {"id":"living-vacuum","name":"Vacuum cleaner","zone":"z-living","class":"vacuumcleaner","values":{"vacuumcleaner_state":"charging","measure_battery":100},
+     "words":{"charging":"Charging","cleaning":"Cleaning","stopped":"Standing still"},
+     "buttons":[{"id":"start","name":"Start cleaning","does":{"vacuumcleaner_state":"cleaning"}},{"id":"stop","name":"Stop","does":{"vacuumcleaner_state":"stopped"}},{"id":"dock","name":"Back to the dock","does":{"vacuumcleaner_state":"charging"}}]},
 
     {"id":"hall-ceiling","name":"Ceiling","zone":"z-hall","class":"light","watts":15,"values":{"onoff":true,"dim":0.6}},
     {"id":"hall-stairs","name":"Stair lights","zone":"z-hall","class":"light","watts":6,"values":{"onoff":true}},

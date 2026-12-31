@@ -98,7 +98,7 @@ public static class Keys
                 foreach (var z in zones.OrderBy(Path))
                 {
                     Console.WriteLine($"{Path(z)}  [{z.Id}]");
-                    foreach (var d in devices.Where(d => d.Zone == z.Id).OrderBy(d => d.Name)) Console.WriteLine($"    {d.Name}  ({d.Class}{(d.Available ? "" : ", doesn't answer")})  [{d.Id}]  {string.Join(" ", d.Values.Select(v => v.Key + "=" + JsonSerializer.Serialize(v.Value)))}");
+                    foreach (var d in devices.Where(d => d.Zone == z.Id).OrderBy(d => d.Name)) Console.WriteLine($"    {d.Name}  ({d.Class}{(d.Available ? "" : ", doesn't answer")})  [{d.Id}]  {string.Join(" ", d.Values.Select(v => v.Key + "=" + JsonSerializer.Serialize(v.Value)))}{(d.Buttons is { Length: > 0 } b ? "  Buttons: " + string.Join(", ", b.Select(x => $"{x.Capability} \"{x.Name}\"")) : "")}");
                 }
                 if (rights is null || Homey.MayStart(rights)) try { foreach (var g in (await homey.AllFlows(slow.Token)).GroupBy(f => f.Where).OrderBy(g => g.Key)) Console.WriteLine($"Flows in {(g.Key == "" ? "no folder" : g.Key)}: {string.Join(", ", g.Select(f => f.Flow.Name + (f.Shown ? " (on the dashboard)" : "")))}"); } catch (HomeyException e) { Console.WriteLine("Flows: " + e.Message); }
                 var more = await homey.ReadMore(slow.Token);

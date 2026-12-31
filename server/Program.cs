@@ -85,6 +85,7 @@ async Task<IResult> Do(HttpContext ctx, Func<Wish, Task<(int Code, string? Wrong
     return wrong is null ? Results.NoContent() : Results.Json(new { wrong }, statusCode: code);
 }
 app.MapPost("/api/set", (Delegate)((HttpContext ctx) => Do(ctx, w => w.Cap is null ? null : house.Set(w.Id!, w.Cap, w.Value, ctx.RequestAborted))));
+app.MapPost("/api/press", (Delegate)((HttpContext ctx) => Do(ctx, w => w.Cap is null ? null : house.Press(w.Id!, w.Cap, ctx.RequestAborted))));
 app.MapPost("/api/start", (Delegate)((HttpContext ctx) => Do(ctx, w => house.Start(w.Id!, ctx.RequestAborted))));
 app.MapGet("/house.glb", () => Results.File(glb, "model/gltf-binary", lastModified: glbFrom, entityTag: new($"\"{glbFrom.Ticks:x}\"")));
 app.UseDefaultFiles();

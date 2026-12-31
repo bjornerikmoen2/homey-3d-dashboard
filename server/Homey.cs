@@ -5,7 +5,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 
-/// <summary>A real Homey, over the home network. It reads everything; what may be switched is decided in House and Layout, and here it is never more than on, off, dimming, and starting a flow.</summary>
+/// <summary>A real Homey, over the home network. It reads everything; what may be switched is decided in House and Layout, and here it is never more than on, off, dimming, pressing a button, and starting a flow.</summary>
 public sealed class Homey(HomeyKey k, ILogger? log = null) : IHome
 {
     readonly Access access = k.Account is null ? new KeyAccess(k.Address ?? "", k.Key ?? "") : new AccountAccess(k.Name, log);
@@ -75,9 +75,18 @@ public sealed class Homey(HomeyKey k, ILogger? log = null) : IHome
     static string? Text(JsonElement o, string n) => o.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
     static object? Plain(JsonElement v) => v.ValueKind switch { JsonValueKind.True => true, JsonValueKind.False => false, JsonValueKind.Number => v.GetDouble(), JsonValueKind.String => v.GetString(), _ => null };
     static bool Answers(JsonElement d) => !(d.TryGetProperty("available", out var a) && a.ValueKind == JsonValueKind.False || d.TryGetProperty("ready", out var r) && r.ValueKind == JsonValueKind.False);
-    static Device AsDevice(JsonElement d) => new(Text(d, "id")!, Text(d, "name") ?? "", Text(d, "zone") ?? "", Text(d, "virtualClass") ?? Text(d, "class") ?? "other", Answers(d), Values(d).Where(v => v.Value is not null).ToDictionary(v => v.Key, v => v.Value));
+    static Device AsDevice(JsonElement d) => new(Text(d, "id")!, Text(d, "name") ?? "", Text(d, "zone") ?? "", Text(d, "virtualClass") ?? Text(d, "class") ?? "other", Answers(d), Values(d).Where(v => v.Value is not null).ToDictionary(v => v.Key, v => v.Value), Buttons(d), Words(d));
+    static IEnumerable<(string Id, JsonElement Is)> Capabilities(JsonElement d) =>
+        d.TryGetProperty("capabilitiesObj", out var c) && c.ValueKind == JsonValueKind.Object ? c.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.Object).Select(p => (p.Name, p.Value)) : [];
+    /// <summary>A button can be set, but not read. Those for upkeep, such as "reset the meter", are not for everyday use.</summary>
+    static Button[] Buttons(JsonElement d) => [.. Capabilities(d).Where(c => Text(c.Is, "type") == "boolean" && Yes(c.Is, "setable") && No(c.Is, "getable") && !Yes(c.Is, "maintenanceAction")).Select(c => new Button(c.Id, Text(c.Is, "title") ?? c.Id))];
+    /// <summary>What a vacuum cleaner says that it is doing: Homey's own capability, and the one of the iRobot app. The page looks for them in the same order.</summary>
+    static readonly string[] Doing = ["vacuumcleaner_state", "vacuum_state"];
+    static Dictionary<string, string>? Words(JsonElement d) =>
+        Capabilities(d).Where(c => Doing.Contains(c.Id)).OrderBy(c => Array.IndexOf(Doing, c.Id)).Select(c => c.Is).FirstOrDefault() is { ValueKind: JsonValueKind.Object } s && s.TryGetProperty("values", out var all) && all.ValueKind == JsonValueKind.Array
+            ? all.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.Object && Text(v, "id") is not null && Text(v, "title") is not null).DistinctBy(v => Text(v, "id")).ToDictionary(v => Text(v, "id")!, v => Text(v, "title")!) : null;
     static IEnumerable<KeyValuePair<string, object?>> Values(JsonElement d) =>
-        d.TryGetProperty("capabilitiesObj", out var c) && c.ValueKind == JsonValueKind.Object ? c.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.Object).Select(p => KeyValuePair.Create(p.Name, p.Value.TryGetProperty("value", out var v) ? Plain(v) : null)) : [];
+        Capabilities(d).Select(c => KeyValuePair.Create(c.Id, c.Is.TryGetProperty("value", out var v) ? Plain(v) : null));
 
     /// <summary>What the house uses right now. The rest (today, prices) waits until a real Homey has shown what its answers look like.</summary>
     public async Task<Energy?> ReadEnergy(CancellationToken stop)
@@ -204,10 +213,24 @@ public sealed class Homey(HomeyKey k, ILogger? log = null) : IHome
         try
         {
             if (Volatile.Read(ref Last()) != mine) return;
-            using var r = await Ask(HttpMethod.Put, $"devices/device/{Uri.EscapeDataString(device)}/capability/{capability}", JsonSerializer.Serialize(new { value }), stop);
-            if (r.StatusCode == HttpStatusCode.Forbidden) throw new HomeyException($"The key for {Name} may only look, not switch.");
-            if (!r.IsSuccessStatusCode) throw new HomeyException($"Homey couldn't do it ({(int)r.StatusCode}).");
+            await Put(device, capability, value, stop);
         }
         finally { line.Turn.Release(); }
+    }
+
+    /// <summary>In the order they were pressed, and every one of them: "stop" after "start" must not come first.</summary>
+    public async Task Press(string device, Button button, CancellationToken stop)
+    {
+        var line = lines.GetOrAdd(device, _ => new());
+        await line.Turn.WaitAsync(stop);
+        try { await Put(device, button.Capability, true, stop); }
+        finally { line.Turn.Release(); }
+    }
+
+    async Task Put(string device, string capability, object value, CancellationToken stop)
+    {
+        using var r = await Ask(HttpMethod.Put, $"devices/device/{Uri.EscapeDataString(device)}/capability/{Uri.EscapeDataString(capability)}", JsonSerializer.Serialize(new { value }), stop);
+        if (r.StatusCode == HttpStatusCode.Forbidden) throw new HomeyException($"The key for {Name} may only look, not switch.");
+        if (!r.IsSuccessStatusCode) throw new HomeyException($"Homey couldn't do it ({(int)r.StatusCode}).");
     }
 }

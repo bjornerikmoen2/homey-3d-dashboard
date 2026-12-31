@@ -13,6 +13,7 @@ public sealed class Pretend : IHome
     Action<Change> tell = _ => { };
     Action news = () => { };
     readonly List<(Flow Flow, JsonNode Does)> flows = [];
+    readonly Dictionary<(string Device, string Button), JsonObject> does = [];
     readonly List<Person> people = [];
     readonly List<Message> messages = [];
     double kWh = 31.4;
@@ -27,7 +28,9 @@ public sealed class Pretend : IHome
         foreach (var d in List("devices"))
         {
             var id = (string)d!["id"]!;
-            devices[id] = new(id, (string)d["name"]!, (string)d["zone"]!, (string)d["class"]!, (bool?)d["available"] ?? true, d["values"]!.AsObject().ToDictionary(v => v.Key, v => Plain(v.Value)));
+            devices[id] = new(id, (string)d["name"]!, (string)d["zone"]!, (string)d["class"]!, (bool?)d["available"] ?? true, d["values"]!.AsObject().ToDictionary(v => v.Key, v => Plain(v.Value)),
+                [.. (d["buttons"] as JsonArray ?? []).Select(b => new Button((string)b!["id"]!, (string)b["name"]!))], (d["words"] as JsonObject)?.ToDictionary(w => w.Key, w => (string)w.Value!));
+            foreach (var b in d["buttons"] as JsonArray ?? []) if (b!["does"] is JsonObject then) does[(id, (string)b["id"]!)] = then;
             if (d["watts"] is { } w) watts[id] = (double)w;
             if (devices[id].Values.TryGetValue("measure_temperature", out var t) && t is double n) normal[id] = n;
             if (devices[id].Values.TryGetValue("measure_power", out var p) && p is double u) usual[id] = u;
@@ -70,6 +73,12 @@ public sealed class Pretend : IHome
             if (capability == "dim" && d.Values.ContainsKey("onoff")) Put(d, "onoff", (double)value > 0);
             if (capability == "onoff" && value is true && d.Values.GetValueOrDefault("dim") is 0.0) Put(d, "dim", 1.0);
         }
+    }
+
+    public async Task Press(string id, Button button, CancellationToken stop)
+    {
+        await Task.Delay(60, stop);
+        lock (gate) if (does.TryGetValue((id, button.Capability), out var then)) foreach (var (c, v) in then) Put(devices[id], c, Plain(v));
     }
 
     public Task<More> ReadMore(CancellationToken stop) { lock (gate) return Task.FromResult(new More([.. flows.Select(f => f.Flow)], [.. people], [.. messages])); }

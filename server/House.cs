@@ -118,6 +118,7 @@ public sealed class House(IHome[] homes, Layout layout, ILogger log)
     }
     string[] Lost() => [.. states.Where(s => !s.Connected).Select(s => s.Home.Name)];
     string[] May(State s, Device d) => s.Home.CanSet ? layout.May(d) : [];
+    Button[] MayPress(State s, Device d) => s.Home.CanSet ? layout.MayPress(d) : [];
 
     object Everything() => new
     {
@@ -130,7 +131,7 @@ public sealed class House(IHome[] homes, Layout layout, ILogger log)
         devices = states.SelectMany(s => s.Devices.Values.Select(d =>
         {
             var p = layout.Devices.GetValueOrDefault(d.Id);
-            return new { id = d.Id, name = d.Name, kind = d.Class, room = p?.Room ?? layout.Zones.GetValueOrDefault(d.Zone), zone = s.ZoneNames.GetValueOrDefault(d.Zone), at = p?.At, opens = p?.Opens, lamp = layout.Lamp(d), may = May(s, d), ok = d.Available, of = Of(s), values = d.Values };
+            return new { id = d.Id, name = d.Name, kind = d.Class, room = p?.Room ?? layout.Zones.GetValueOrDefault(d.Zone), zone = s.ZoneNames.GetValueOrDefault(d.Zone), at = p?.At, opens = p?.Opens, lamp = layout.Lamp(d), may = May(s, d), buttons = MayPress(s, d).Select(b => new { cap = b.Capability, name = b.Name }), words = d.Words, ok = d.Available, of = Of(s), values = d.Values };
         }))
     };
 
@@ -194,6 +195,26 @@ public sealed class House(IHome[] homes, Layout layout, ILogger log)
         try { await s.Home.Start(f, stop); }
         catch (Exception e) when (e is not OperationCanceledException || !stop.IsCancellationRequested) { log.LogWarning("Could not start the flow {Name}: {Message}", f.Name, e.Message); return (502, e is HomeyException ? e.Message : "The smart home didn't do it."); }
         log.LogInformation("Flow started: {Name}", f.Name);
+        return (200, null);
+    }
+
+    /// <summary>A page asks to press a button on a device: one of those it has been shown, no other. What came of it is told by the device itself, as a change.</summary>
+    public async Task<(int Code, string? Wrong)> Press(string id, string capability, CancellationToken stop)
+    {
+        Device? d = null; State? s; Button? b;
+        lock (gate)
+        {
+            if (states.All(x => !x.Connected)) return (503, "No connection to the smart home right now.");
+            s = states.FirstOrDefault(x => x.Devices.TryGetValue(id, out d));
+            if (s is null || d is null) return (404, "There is no such device.");
+            if (!s.Connected) return (503, "No connection to the smart home right now.");
+            b = MayPress(s, d).FirstOrDefault(x => x.Capability == capability);
+            if (b is null) return (403, "This can only be looked at.");
+            if (!d.Available) return (409, "The device doesn't answer.");
+        }
+        try { await s.Home.Press(id, b, stop); }
+        catch (Exception e) when (e is not OperationCanceledException || !stop.IsCancellationRequested) { log.LogWarning("Could not press {Button} on {Device}: {Message}", b.Name, d.Name, e.Message); return (502, e is HomeyException ? e.Message : "The smart home didn't do it."); }
+        log.LogInformation("{Device}: {Button} was pressed", d.Name, b.Name);
         return (200, null);
     }
 

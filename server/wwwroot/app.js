@@ -18,11 +18,14 @@ const mayTurn=d=>d.may.includes('onoff'),isLamp=d=>d.lamp,hasButton=d=>isLamp(d)
 // out of reach for now: everything when the server or every Homey is gone, otherwise what belongs to the Homey that is gone
 let down=false,gone=[];const cut=x=>down||gone.includes(x.of);
 const full=d=>rooms.has(d.room)?rooms.get(d.room).name+': '+d.name.toLowerCase():d.zone?d.zone+': '+d.name:d.name;
-const lowBattery=d=>d.values.measure_battery<20||d.values.alarm_battery===true,battery=d=>typeof d.values.measure_battery==='number'?'Battery '+num(d.values.measure_battery)+'\u00a0%':'Low battery';
+// a vacuum cleaner goes and charges by itself, so a low battery is nothing to look at
+const isVacuum=d=>d.kind==='vacuumcleaner',doing=d=>d.values.vacuumcleaner_state??d.values.vacuum_state;
+const lowBattery=d=>!isVacuum(d)&&(d.values.measure_battery<20||d.values.alarm_battery===true),battery=d=>typeof d.values.measure_battery==='number'?'Battery '+num(d.values.measure_battery)+'\u00a0%':'Low battery';
 // solar panels and batteries that deliver power say so with a number below zero
 const usage=w=>Math.abs(w)<2?'Off':w<0?'Delivers '+watt(-w):watt(w);
 // [text, does it need a look?]
 function says(d){const v=d.values,t=[];let bad=false;if(!d.ok)return['Doesn\u2019t answer',true];
+  if(isVacuum(d)){const s=doing(d);if(s)t.push(d.words?.[s]??s.replaceAll('_',' '));if('measure_battery'in v)t.push(battery(d).toLowerCase())}
   if('alarm_contact'in v){t.push(v.alarm_contact?'Open':'Closed');bad||=v.alarm_contact}if('locked'in v){t.push(v.locked?'Locked':'Unlocked');bad||=!v.locked}
   if('alarm_smoke'in v){t.push(v.alarm_smoke?'Smoke!':'No smoke');bad||=v.alarm_smoke}if('alarm_water'in v){t.push(v.alarm_water?'Water!':'Dry');bad||=v.alarm_water}if('alarm_motion'in v)t.push(v.alarm_motion?'Somebody is there':'Quiet');
   if('measure_temperature'in v)t.push(deg(v.measure_temperature));if('target_temperature'in v)t.push('set to '+deg(v.target_temperature));if('measure_humidity'in v)t.push(num(v.measure_humidity)+'\u00a0% humidity');
@@ -43,6 +46,8 @@ async function set(d,cap,value){const was={...d.values},key=d.id+cap;asked.set(k
   const wrong=await ask('set',{id:d.id,cap,value});if(!wrong)return true;asked.delete(key);d.values=was;show(d);note(full(d)+'. '+wrong);return false}
 // the buttons are made anew when something changes, so which flow has just been started is remembered here
 const started=new Set();async function startFlow(f){if(started.has(f.id))return;started.add(f.id);build();const wrong=await ask('start',{id:f.id});note(wrong?f.name+'. '+wrong:f.name+' is started.');setTimeout(()=>{started.delete(f.id);build()},wrong?0:1500)}
+// a button on a device: what comes of it is told by the device itself, and that may take a while
+const pressed=new Set();async function press(d,b){const key=d.id+' '+b.cap;if(pressed.has(key))return;pressed.add(key);build();const wrong=await ask('press',{id:d.id,cap:b.cap});note(full(d)+'. '+(wrong??b.name+': sent.'));setTimeout(()=>{pressed.delete(key);build()},wrong?0:1500)}
 const toggle=d=>!d.ok?note(full(d)+' doesn\u2019t answer.'):mayTurn(d)?set(d,'onoff',!d.values.onoff):note(full(d)+' can only be looked at for now.');
 const slide=new Map();     // while a slider moves: at most seven messages a second, and always the last one
 function dim(d,v){const s=slide.get(d.id);if(s){s.next=v;d.values.dim=v;d.values.onoff=v>0;show(d);return}slide.set(d.id,{});set(d,'dim',v);setTimeout(()=>{const n=slide.get(d.id)?.next;slide.delete(d.id);if(n!=null)dim(d,n)},140)}
@@ -56,12 +61,14 @@ function switchRow(d){const state=el('span'),sw=el('button',{className:'switch',
   if(d.may.includes('dim')){r=el('input',{type:'range',min:0,max:100,step:1,id:'dim-'+d.id,'aria-label':d.name+', brightness',on:{input:()=>dim(d,r.value/100)}});li.append(r)}
   row(d.id,()=>{const on=isOn(d);li.classList.toggle('on',on);sw.setAttribute('aria-checked',on);sw.disabled=!d.ok||!mayTurn(d)||cut(d);state.textContent=!d.ok?'Doesn\u2019t answer':!on?'Off':typeof d.values.dim==='number'?num(d.values.dim*100)+'\u00a0%':'On';if(r){r.disabled=!d.ok||cut(d);if(document.activeElement!==r||!held)r.value=Math.round((d.values.dim??0)*100);r.style.setProperty('--v',r.value+'%')}});return li}
 function seeRow(d,name=d.name,short){const s=el('span'),li=el('li',{className:'see'},el('b',{style:'font-weight:500'},name),s);row(d.id,()=>{const[t,bad]=short?[short(d),true]:says(d);s.textContent=t;s.className=bad?'bad':''});return li}
+const pressRow=d=>el('li',{className:'pressable'},el('ul',{},seeRow(d)),el('div',{className:'flows'},...d.buttons.map(b=>el('button',{className:'flow',type:'button',disabled:!d.ok||cut(d)||pressed.has(d.id+' '+b.cap),on:{click:()=>press(d,b)}},b.name))));
+const rowOf=d=>hasButton(d)?switchRow(d):d.buttons.length?pressRow(d):seeRow(d);
 const go=(name,mid,n,click,warn)=>el('li',{},el('button',{className:'go',type:'button',on:{click}},el('b',{},name),el('span',{},mid??''),n?el('span',{className:'lit','aria-label':lights(n)},String(n)):el('span'),warn&&el('span',{className:'warn'},warn)));
 function build(){const top=panel.scrollTop,key=view+'/'+(room?.id??''),same=panel.dataset.key===key;panel.dataset.key=key;parts.clear();const out=[];
   if(room){const mine=all(d=>d.room===room.id),lamps=mine.filter(isLamp),rest=mine.filter(d=>!isLamp(d)),t=reading(room.id,'measure_temperature'),h=reading(room.id,'measure_humidity');
     out.push(el('div',{className:'top'},el('button',{className:'back',type:'button','aria-label':'Back to '+views[view].name,on:{click:()=>pick(null)}},svg(BACK)),el('h1',{},room.name)));
     if(t!=null||h!=null)out.push(el('dl',{className:'air'},t!=null&&el('div',{},el('dt',{},'Temperature'),el('dd',{},deg(t))),h!=null&&el('div',{},el('dt',{},'Humidity'),el('dd',{},num(h)+'\u00a0%'))));
-    if(lamps.length)out.push(el('h2',{},'Lights'),el('ul',{className:'rows two'},...lamps.map(switchRow)),offButton(lampsOn(null,room.id)));if(rest.length)out.push(el('h2',{},'Also here'),el('ul',{className:'rows'},...rest.map(d=>hasButton(d)?switchRow(d):seeRow(d))));if(!mine.length)out.push(el('p',{className:'sum'},'No devices in this room yet.'))}
+    if(lamps.length)out.push(el('h2',{},'Lights'),el('ul',{className:'rows two'},...lamps.map(switchRow)),offButton(lampsOn(null,room.id)));if(rest.length)out.push(el('h2',{},'Also here'),el('ul',{className:'rows'},...rest.map(rowOf)));if(!mine.length)out.push(el('p',{className:'sum'},'No devices in this room yet.'))}
   else{const on=lampsOn(view==='out'?null:view),list=house.rooms.filter(r=>r.view===view&&(view!=='out'||all(d=>d.room===r.id).length));
     out.push(el('div',{className:'top'},el('h1',{},views[view].title)),el('p',{className:'sum'},lights(on.length)));
     if(kind==='pretend'&&view==='out')out.push(el('p',{className:'made'},'All devices here are made up. Nothing is connected to a real home, so press anything you like.'));
@@ -71,7 +78,7 @@ function build(){const top=panel.scrollTop,key=view+'/'+(room?.id??''),same=pane
     if(view==='out')out.push(...people()||[],...flows()||[]);
     if(view==='out')out.push(inside.length>0&&el('h2',{},'Indoors'),el('ul',{className:'rows two'},...inside.map(v=>go(views[v].title,'',lampsOn(v).length,()=>goTo(v)))),list.length>0&&el('h2',{},'Outdoors'));
     out.push(el('ul',{className:'rows two'},...list.map(r=>{const t=reading(r.id,'measure_temperature'),w=opened(null,r.id);return go(r.name,t!=null?deg(t):'',lampsOn(null,r.id).length,()=>pick(r),w.length?w.map(d=>d.name+' open').join(', '):null)})),offButton(on));
-    const lost=view==='out'?all(d=>!rooms.has(d.room)&&d.id!==thermometer()?.id):[];if(lost.length)out.push(el('h2',{},'Not placed in the house yet'),el('ul',{className:'rows'},...lost.map(d=>hasButton(d)?switchRow(d):seeRow(d))));
+    const lost=view==='out'?all(d=>!rooms.has(d.room)&&d.id!==thermometer()?.id):[];if(lost.length)out.push(el('h2',{},'Not placed in the house yet'),el('ul',{className:'rows'},...lost.map(rowOf)));
     if(view==='out')out.push(...messages()||[],energy&&electricity())}
   panel.replaceChildren(...out.filter(Boolean));parts.forEach(f=>f());panel.scrollTop=same?top:0}
 // what isn't about devices: who is home, flows to start, and what Homey has to say. A part that the key may not see is left out.

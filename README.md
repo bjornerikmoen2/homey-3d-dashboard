@@ -80,6 +80,7 @@ The same for the made-up home and a real Homey. A Homey key can't be limited to 
 
 - Lights: on, off and dim.
 - Sockets, fans, TVs, speakers and media players: only those named in `allow` in the layout file. They aren't counted as lights, and "Turn off 3 lights" leaves them alone. A lamp on a socket is a light when Homey says so, or when the layout file says `"lamp": true` about it.
+- Vacuum cleaners: only those named in `allow`. They get the buttons that they have in Homey, such as "Start cleaning" and "Dock". A button on anything else is never shown or pressed: it could be one that opens a door.
 - Everything else, such as locks, alarms, garage doors, heating and ovens, can only be looked at. The server refuses, whatever the page asks for. Naming such a device in `allow` does not open it.
 
 ## Settings (environment variables)
@@ -99,7 +100,7 @@ The same for the made-up home and a real Homey. A Homey key can't be limited to 
 
 | Where | What |
 |---|---|
-| `server/Home.cs` | What a home must be able to do: list, follow changes, set. The made-up home and the real Homey sit behind this same interface |
+| `server/Home.cs` | What a home must be able to do: list, follow changes, set, press. The made-up home and the real Homey sit behind this same interface |
 | `server/Homey.cs`, `server/HomeyLive.cs` | A real Homey over the home network: reading, and live changes. Without live changes it asks every 10 seconds |
 | `server/Access.cs`, `server/Account.cs` | The way into a Homey: an API key, or a sign-in for an older one |
 | `server/Keys.cs`, `server/Login.cs` | `add`, `list` and `login` |
@@ -130,11 +131,12 @@ bash deploy/test.sh
 node tools/pictures.mjs pictures
 ```
 
-The first takes about 30 seconds: who may open the page and what may be switched (`rules`), the same behind a reverse proxy (`proxy`), house files, good and bad (`house`), flows, people and messages (`more`), a phone in use (`phone`), ten screen sizes (`sizes`), doors and windows (`doors`), a lost connection (`lost`), a made-up home of one's own (`own`), and the Homey connection against a stand-in, `tools/homey.mjs`, for a new Homey (`homey`), switching its lights (`lights`) and an older one (`older`). The tests never touch a real Homey. Only some of them: `node tools/test.mjs <folder for pictures> phone,rules`. The second tries `deploy.sh` without a server, with stand-ins for `ssh` and `docker`, in Git Bash or on Linux.
+The first takes about 30 seconds: who may open the page and what may be switched (`rules`), the same behind a reverse proxy (`proxy`), house files, good and bad (`house`), flows, people and messages (`more`), a phone in use (`phone`), ten screen sizes (`sizes`), doors and windows (`doors`), a lost connection (`lost`), a made-up home of one's own (`own`), and the Homey connection against a stand-in, `tools/homey.mjs`, for a new Homey (`homey`), switching its lights (`lights`), a vacuum cleaner and its buttons (`vacuum`), and an older one (`older`). The tests never touch a real Homey. Only some of them: `node tools/test.mjs <folder for pictures> phone,rules`. The second tries `deploy.sh` without a server, with stand-ins for `ssh` and `docker`, in Git Bash or on Linux.
 
 ## Not made yet
 
 - Today's use and prices from a real Homey: only the power right now is read, until a real one has shown what its answers look like.
+- Vacuum cleaners that have no buttons in Homey, only a state to choose: what they are doing is shown, but they can't be started from the page.
 - Moving a device to its right place on the page.
 - History, cameras, weather, printer.
 
