@@ -80,7 +80,7 @@ The same for the made-up home and a real Homey. A Homey key can't be limited to 
 
 - Lights: on, off and dim.
 - Sockets, fans, TVs, speakers and media players: only those named in `allow` in the layout file. They aren't counted as lights, and "Turn off 3 lights" leaves them alone. A lamp on a socket is a light when Homey says so, or when the layout file says `"lamp": true` about it.
-- Vacuum cleaners: only those named in `allow`. They get the buttons that they have in Homey, such as "Start cleaning" and "Dock". A button on anything else is never shown or pressed: it could be one that opens a door.
+- Vacuum cleaners: only those named in `allow`. They get an icon on the house and in the list, and a press on it opens a menu with the buttons that they have in Homey, such as "Start cleaning" and "Dock". A button on anything else is never shown or pressed: it could be one that opens a door.
 - Everything else, such as locks, alarms, garage doors, heating and ovens, can only be looked at. The server refuses, whatever the page asks for. Naming such a device in `allow` does not open it.
 
 ## Settings (environment variables)

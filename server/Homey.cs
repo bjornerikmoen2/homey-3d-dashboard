@@ -154,7 +154,7 @@ public sealed class Homey(HomeyKey k, ILogger? log = null) : IHome
     {
         using var r = await Ask(HttpMethod.Post, $"flow/{(flow.Advanced ? "advancedflow" : "flow")}/{Uri.EscapeDataString(flow.Id)}/trigger", "{}", stop);
         if (r.StatusCode == HttpStatusCode.Forbidden) throw new HomeyException($"The key for {Name} may not start flows.");
-        if (!r.IsSuccessStatusCode) throw new HomeyException($"Homey couldn't start it ({(int)r.StatusCode}).");
+        if (!r.IsSuccessStatusCode) throw new HomeyException($"Homey couldn't start it{await Why(r, stop)}");
     }
 
     static readonly string[] Besides = ["flow", "users", "presence", "notifications"];
@@ -231,6 +231,20 @@ public sealed class Homey(HomeyKey k, ILogger? log = null) : IHome
     {
         using var r = await Ask(HttpMethod.Put, $"devices/device/{Uri.EscapeDataString(device)}/capability/{Uri.EscapeDataString(capability)}", JsonSerializer.Serialize(new { value }), stop);
         if (r.StatusCode == HttpStatusCode.Forbidden) throw new HomeyException($"The key for {Name} may only look, not switch.");
-        if (!r.IsSuccessStatusCode) throw new HomeyException($"Homey couldn't do it ({(int)r.StatusCode}).");
+        if (!r.IsSuccessStatusCode) throw new HomeyException($"Homey couldn't do it{await Why(r, stop)}");
+    }
+
+    /// <summary>What Homey says was wrong. Often it is the app of that device that says it, and the number alone helps nobody.</summary>
+    static async Task<string> Why(HttpResponseMessage r, CancellationToken stop)
+    {
+        var words = "";
+        try
+        {
+            using var j = JsonDocument.Parse(await r.Content.ReadAsStringAsync(stop));
+            if (j.RootElement.ValueKind == JsonValueKind.Object) words = new[] { "error_description", "error", "message" }.Select(n => Text(j.RootElement, n)).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t)) ?? "";
+        }
+        catch (JsonException) { }
+        words = string.Join(' ', words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return $" ({(int)r.StatusCode}){(words == "" ? "" : ": " + (words.Length > 200 ? words[..200] + "…" : words))}{(words != "" && ".!?".Contains(words[^1]) && words.Length <= 200 ? "" : ".")}";
     }
 }
